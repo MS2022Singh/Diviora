@@ -38,6 +38,8 @@ class OfflineRepository(private val context: Context, private val db: AppDatabas
     private val dao get() = db.media()
 
     suspend fun isAllowed(m: MediaEntity): Boolean {
+        // Build-level master switch (diviora.offlineDownloads): when off, nothing can be downloaded, not even in developer mode.
+        if (!BuildConfig.OFFLINE_DOWNLOADS) return false
         if (!m.uri.startsWith("http") || m.drmJson != null) return false
         if (isStreamUrl(m.uri)) return false
         val s = settings.settings.first()
