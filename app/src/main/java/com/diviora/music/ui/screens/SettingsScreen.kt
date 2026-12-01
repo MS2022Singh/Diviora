@@ -279,6 +279,11 @@ private fun DownloadControls() {
     val sources by remember { c.catalogs.observeSources() }.collectAsStateWithLifecycle(emptyList())
     val builtIn = sources.firstOrNull { it.builtIn }
     Text("Downloads", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp))
+    if (!BuildConfig.OFFLINE_DOWNLOADS) {
+        Text("Off in this build (diviora.offlineDownloads=false): online content is streaming only, for every user. Catalog download settings are ignored.",
+            Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
     Text(
         "For ALL users: set \"allowDownload\": true in catalog.json (publisher: --allow-download), or \"download\": true/false on single items. " +
             "Turning it off later deletes saved copies on every device at its next sync. Built-in catalog now: " +
