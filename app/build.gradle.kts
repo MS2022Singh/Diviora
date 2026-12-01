@@ -39,6 +39,8 @@ android {
         val contentKey = (providers.gradleProperty("diviora.contentKey").orNull?.takeIf { it.isNotBlank() }
             ?: providers.environmentVariable("DIVIORA_CONTENT_KEY").orNull).orEmpty().trim()
         buildConfigField("String", "CONTENT_KEY", "\"$contentKey\"")
+        // Master switch for offline downloads. false = the app never offers or keeps downloads, whatever any catalog says.
+        buildConfigField("boolean", "OFFLINE_DOWNLOADS", providers.gradleProperty("diviora.offlineDownloads").getOrElse("false"))
         // Block screenshots/screen recording of the app (FLAG_SECURE). Default on.
         buildConfigField("boolean", "SECURE_MODE", providers.gradleProperty("diviora.secureMode").getOrElse("true"))
         buildConfigField("String", "CATALOG_URL", "\"$catalogUrl\"")
