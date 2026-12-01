@@ -3,6 +3,11 @@ All notable changes to this project are documented here (Keep a Changelog, SemVe
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-01
+### Changed
+- Offline downloads are switched off for the whole app by default (`diviora.offlineDownloads=false`): online content is
+  streaming only, catalog download settings are ignored, and any copies saved by earlier versions are deleted.
+
 ## [0.9.0] - 2026-11-27
 ### Added
 - Content protection: offline copies are AES-encrypted while downloading (key wrapped by the Android Keystore,
