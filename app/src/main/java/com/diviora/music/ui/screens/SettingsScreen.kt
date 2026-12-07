@@ -154,8 +154,13 @@ fun SettingsScreen(nav: NavHostController) {
 
         Section("App updates")
         ListItem(headlineContent = { Text("Installed version ${BuildConfig.VERSION_NAME}") },
-            supportingContent = { Text(when { c.updater.enabled -> "DIVIORA checks for updates every day and when it starts."; !BuildConfig.SELF_UPDATE -> "Updates are delivered by Google Play."; else -> "Updates are off in developer builds." }) },
-            trailingContent = { if (c.updater.enabled) TextButton(onClick = { UiEvents.showUpdate(); scope.launch { c.updater.check() } }) { Text("Check now") } })
+            supportingContent = { Text(when { c.updater.enabled -> "DIVIORA checks for updates when it starts and every few hours."; !BuildConfig.SELF_UPDATE -> "Updates are delivered by Google Play."; else -> "Updates are off in developer builds." }) },
+            trailingContent = { if (c.updater.enabled) TextButton(onClick = { UiEvents.showUpdate(); scope.launch { if (settings.autoUpdate) c.updater.autoUpdate() else c.updater.check() } }) { Text("Check now") } })
+        if (c.updater.enabled) ListItem(headlineContent = { Text("Install updates automatically") },
+            supportingContent = { Text(if (settings.autoUpdate) "On: new versions download in the background and install when you are not using DIVIORA " +
+                "(never during playback). Android 12+ needs no tap once “Install unknown apps” is allowed for DIVIORA."
+                else "Off: you get a notification and install updates yourself.") },
+            trailingContent = { Switch(settings.autoUpdate, { on -> scope.launch { c.settings.setAutoUpdate(on) } }) })
 
         Section("About")
         var taps by remember { mutableIntStateOf(0) }

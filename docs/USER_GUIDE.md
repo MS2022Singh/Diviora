@@ -92,8 +92,12 @@ DIVIORA's own violet and pink.
 - **Offline downloads:** if the developer allows it, an online item's **⋮** menu has **Download for offline**. Saved
   items are stored **encrypted** and play only inside DIVIORA on this phone. They show "🔒 Offline", play without internet and can be removed with **⋮ → Remove download**. If the developer turns
   downloads off, saved copies are removed automatically.
-- **App updates:** DIVIORA checks for a new version every day. On Android tap the **Update available** banner →
-  **Download** → **Install**. On a computer click **Download update** and run the installer. Settings → **App updates** → **Check now**.
+- **App updates (Android):** automatic. DIVIORA downloads new versions in the background and installs them when you
+  are not using it (never while music plays); a notification tells you the new version. One-time setup: the first
+  time, tap **Allow** and switch on **Allow from this source** (Install unknown apps) for DIVIORA. On Android 12 and
+  newer no further taps are needed; older Android asks you to tap **Install** once per update. Want it now? Tap the
+  **Update available** banner → **Install**. Turn it off in Settings → **App updates** → **Install updates automatically**.
+- **App updates (computer):** click **Download update** and run the installer. Settings → **App updates** → **Check now**.
 
 ## 7. Privacy and protection
 To protect artists' content, screenshots and screen recordings of DIVIORA appear black, and other apps can't record

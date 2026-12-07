@@ -2,6 +2,8 @@
 <!-- GitHub (sideloaded) distribution only: self-update. Not included in the Google Play build. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 12+: DIVIORA may update itself without a confirmation screen. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- One-tap "allow background" prompt for reliable routines (not used in the Play build: Play restricts it). -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <application>
@@ -12,5 +14,6 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
         </provider>
+        <receiver android:name="com.diviora.music.update.UpdateInstallReceiver" android:exported="false" />
     </application>
 </manifest>
