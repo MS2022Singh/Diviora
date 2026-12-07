@@ -1,5 +1,7 @@
 package com.diviora.music.ui
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -104,7 +106,11 @@ fun DivioraRoot(inPip: Boolean, openRoute: String?, onRouteConsumed: () -> Unit)
     LaunchedEffect(openRoute) {
         openRoute?.let { if (it == "update") showUpdate = true else nav.navigate(it) { launchSingleTop = true }; onRouteConsumed() }
     }
-    LaunchedEffect(Unit) { c.updater.check() } // quiet check on every app start
+    // Every app start: look for an update and, with automatic updates on, download it in the background. It installs
+    // when the user leaves the app (MainActivity.onStop) or from the Update dialog.
+    LaunchedEffect(Unit) {
+        if (c.settings.settings.first().autoUpdate) c.appScope.launch { c.updater.autoUpdate() } else c.updater.check()
+    }
     LaunchedEffect(Unit) { UiEvents.updateRequests.collect { showUpdate = true } }
 
     // First-run permissions: media read + notifications. Then scan the library.

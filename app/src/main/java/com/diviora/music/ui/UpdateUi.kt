@@ -38,7 +38,13 @@ import kotlinx.coroutines.launch
 fun UpdateBanner(onOpen: () -> Unit) {
     val c = LocalContext.current.container
     val st by c.updater.state.collectAsStateWithLifecycle()
-    val info = when (val s = st) { is State.Available -> s.info; is State.Downloading -> s.info; is State.ReadyToInstall -> s.info; else -> null } ?: return
+    val info = when (val s = st) { is State.Available -> s.info; is State.Downloading -> s.info; is State.ReadyToInstall -> s.info; is State.Installing -> s.info; else -> null } ?: return
+    val line = when (st) {
+        is State.Downloading -> "Downloading in the background…"
+        is State.ReadyToInstall -> "Downloaded. It installs when you leave the app, or tap to install now."
+        is State.Installing -> "Installing… DIVIORA restarts in a moment."
+        else -> "Tap to update. Your library and routines are kept."
+    }
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clickable(onClick = onOpen),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -46,7 +52,7 @@ fun UpdateBanner(onOpen: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Update available: ${info.versionName}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                Text("Tap to update. Your library and routines are kept.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
             }
         }
     }
@@ -68,8 +74,11 @@ fun UpdateDialog(onDismiss: () -> Unit) {
                 when (val s = st) {
                     is State.Available -> { Text("New: ${s.info.versionName}"); if (s.info.notes.isNotBlank()) Text("\n" + s.info.notes, style = MaterialTheme.typography.bodySmall) }
                     is State.Downloading -> { Text("Downloading ${s.info.versionName}… ${s.percent}%"); LinearProgressIndicator(progress = { s.percent / 100f }, Modifier.fillMaxWidth().padding(top = 8.dp)) }
-                    is State.ReadyToInstall -> Text(if (c.updater.canInstall()) "Ready. Tap Install, then confirm on the next screen."
-                        else "Android needs your permission once: tap Allow, switch on “Allow from this source”, come back and tap Install.")
+                    is State.ReadyToInstall -> Text(if (c.updater.canInstall()) "Ready. Tap Install: DIVIORA closes for a few seconds and restarts on the new version. " +
+                        "(Older Android versions ask you to confirm once.)\n\nIf you do nothing, it installs by itself the next time you leave the app."
+                        else "Android needs your permission once: tap Allow, switch on “Allow from this source”, come back and tap Install. " +
+                        "After that, updates install automatically.")
+                    is State.Installing -> Text("Installing ${s.info.versionName}… DIVIORA restarts in a moment.")
                     is State.Checking -> Text("Checking…")
                     is State.UpToDate -> Text("You have the latest version.")
                     is State.Failed -> Text(s.message, color = MaterialTheme.colorScheme.error)
@@ -80,9 +89,9 @@ fun UpdateDialog(onDismiss: () -> Unit) {
         confirmButton = {
             when (val s = st) {
                 is State.Available -> TextButton(onClick = { scope.launch { c.updater.download(s.info) } }) { Text("Download") }
-                is State.ReadyToInstall -> if (c.updater.canInstall()) TextButton(onClick = { c.updater.install(s.apk) }) { Text("Install") }
+                is State.ReadyToInstall -> if (c.updater.canInstall()) TextButton(onClick = { scope.launch { c.updater.install(s.apk) } }) { Text("Install") }
                     else TextButton(onClick = { c.updater.openInstallPermissionSettings() }) { Text("Allow") }
-                is State.Downloading, is State.Checking -> {}
+                is State.Downloading, is State.Checking, is State.Installing -> {}
                 else -> TextButton(onClick = { scope.launch { c.updater.check() } }) { Text("Check") }
             }
         },
