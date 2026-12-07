@@ -3,6 +3,15 @@ All notable changes to this project are documented here (Keep a Changelog, SemVe
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-07
+### Changed
+- Automatic app updates (phone, GitHub build): new versions download in the background (checked at start and every
+  6 hours) and install by themselves when you are not using DIVIORA, never during playback. Android 12+ installs
+  without a tap once "Install unknown apps" is allowed for DIVIORA; older Android asks once per update.
+  Settings → App updates → "Install updates automatically" (on by default). A notification confirms the new version.
+- Installs use Android's PackageInstaller (falls back to the installer screen), which also fixes phones where the
+  old "Install" button did nothing.
+
 ## [0.10.0] - 2026-12-07
 ### Changed
 - One player block for everything: local/online audio, video, streams and YouTube/Spotify/SoundCloud all play in

@@ -6,6 +6,8 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import com.diviora.music.container
+import kotlinx.coroutines.flow.first
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -173,6 +175,21 @@ class MainActivity : ComponentActivity() {
     private suspend fun playIds(ids: List<Long>) {
         val items = container.db.media().getAll(ids)
         if (items.isNotEmpty()) { container.player.playItems(items); openRoute = "player" }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        com.diviora.music.update.AppUpdater.inForeground = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        com.diviora.music.update.AppUpdater.inForeground = false
+        // A downloaded update installs as soon as the user leaves the app (never while something is playing).
+        if (!isChangingConfigurations) container.appScope.launch {
+            kotlinx.coroutines.delay(1_500)
+            if (container.settings.settings.first().autoUpdate) container.updater.installIfIdle()
+        }
     }
 
     override fun onUserLeaveHint() {

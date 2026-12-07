@@ -56,6 +56,8 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
 class RecoveryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as DivioraApp
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED && com.diviora.music.BuildConfig.SELF_UPDATE)
+            RoutineNotifications.showOpenRoute(context, "DIVIORA Music updated", "Now on version ${com.diviora.music.BuildConfig.VERSION_NAME}", "home")
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try { app.container.scheduler.rescheduleAll(intent.action ?: "recovery") } finally { pending.finish() }

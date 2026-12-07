@@ -57,6 +57,8 @@ object RoutineNotifications {
         post(context, 4104, title, text, open)
     }
 
+    fun showWith(context: Context, id: Int, title: String, text: String, pi: PendingIntent) = post(context, id, title, text, pi)
+
     fun showFailure(context: Context, text: String) {
         val open = PendingIntent.getActivity(context, 8, Intent(context, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_OPEN, "history"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
