@@ -3,6 +3,15 @@ All notable changes to this project are documented here (Keep a Changelog, SemVe
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-07
+### Changed
+- One player block for everything: local/online audio, video, streams and YouTube/Spotify/SoundCloud all play in
+  Now playing. Only the source changes; the controls adapt (seek/speed/sleep for DIVIORA-played media, the platform's
+  own controls plus Open in app for embedded players).
+- Previous/Next and Up next walk the whole list in order across types; the list continues automatically after a
+  run of local items or a YouTube video ends. YouTube can go to picture-in-picture from the same block.
+- Desktop: audio and streams show artwork in the same block where video plays.
+
 ## [0.9.1] - 2026-12-01
 ### Changed
 - Offline downloads are switched off for the whole app by default (`diviora.offlineDownloads=false`): online content is
