@@ -24,6 +24,10 @@ On desktop the same sections are in the left bar, and the player is at the botto
     including in the background and in routines.
 
 ## 3. Playing
+Everything plays in **one player** (Now playing): your songs and videos, online content, radio, and YouTube/Spotify/
+SoundCloud links. The same area shows the artwork, the video or the service's own player, and the buttons change to
+suit what is playing. ⏮ ⏭ move through your list in order, whatever the type.
+
 Tap any item to play it. The **mini player** at the bottom has play/pause, next and **✕** (stop and close). Tap it for **Now playing**:
 seek bar, previous/next, shuffle, repeat, **⟲10 / 10⟳**, ♥ favourite, add to playlist, ⏰ schedule, speed, 🌙 sleep timer,
 ⏹ stop, and ☰ queue (tap to jump, ✕ to remove). Videos play at the top.

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
@@ -111,7 +112,18 @@ fun NowPlayingScreen(nav: NavHostController) {
     var showQueue by remember { mutableStateOf(false) }
     var fullscreen by rememberSaveable { mutableStateOf(false) }
 
-    if (fullscreen && s.isVideo) { FullscreenVideo(onExit = { fullscreen = false }); return }
+    val inPip = com.diviora.music.ui.LocalInPip.current
+    // An embedded video (YouTube) can go to picture-in-picture from this same block.
+    androidx.compose.runtime.DisposableEffect(s.isEmbed && s.isVideo) {
+        com.diviora.music.ui.PipState.embedActive.value = s.isEmbed && s.isVideo
+        onDispose { com.diviora.music.ui.PipState.embedActive.value = false }
+    }
+    // Fill in the real title/channel of links saved with a placeholder name.
+    androidx.compose.runtime.LaunchedEffect(s.mediaId, s.isEmbed) {
+        if (s.isEmbed) s.mediaId?.toLongOrNull()?.let { id -> c.db.media().get(id)?.let { c.library.refreshEmbedTitle(it) } }
+    }
+    if (inPip && s.isEmbed) { Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) { MediaArea(s, onFullscreen = {}) }; return }
+    if (fullscreen && s.isVideo && !s.isEmbed) { FullscreenVideo(onExit = { fullscreen = false }); return }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > maxHeight && maxWidth >= 560.dp
@@ -131,7 +143,7 @@ fun NowPlayingScreen(nav: NavHostController) {
                 }
             } else {
                 Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                    if (s.isVideo) {
+                    if (s.isVideo || s.isEmbed) {
                         MediaArea(s, onFullscreen = { fullscreen = true })
                         Spacer(Modifier.height(12.dp))
                         InfoAndControls(s)
@@ -212,7 +224,11 @@ fun showOutputSwitcher(ctx: android.content.Context) {
 
 @Composable
 private fun MediaArea(s: PlayerUiState, onFullscreen: () -> Unit) {
-    if (s.isVideo) {
+    val c = LocalContext.current.container
+    if (s.isEmbed) {
+        // Same block, different source: the platform's official player takes the place of artwork/video.
+        PlatformEmbed(s.embedUri!!, onEnded = { c.player.next() })
+    } else if (s.isVideo) {
         val ratio = if (s.videoWidth > 0 && s.videoHeight > 0) s.videoWidth.toFloat() / s.videoHeight else 16f / 9f
         Box(Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(0.5f, 2.4f)).background(Color.Black)) {
             VideoSurface(Modifier.fillMaxSize(), showControls = false)
@@ -247,6 +263,7 @@ private fun ColumnScope.InfoAndControls(s: PlayerUiState) {
         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
     s.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) }
+    if (s.isEmbed) { EmbedControls(s, current); return }
     Spacer(Modifier.height(8.dp))
     val dur = s.durationMs.coerceAtLeast(1)
     Slider(
@@ -313,6 +330,37 @@ private fun ColumnScope.InfoAndControls(s: PlayerUiState) {
     )
     if (extra.isNotEmpty()) Text(extra.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+}
+
+/**
+ * Controls for a YouTube/Spotify/SoundCloud item: play, pause and seek live inside the platform's own player, so only
+ * what DIVIORA can really do is shown here: previous/next in your list, favourite, playlist, schedule, open in the app.
+ */
+@Composable
+private fun EmbedControls(s: PlayerUiState, current: com.diviora.music.data.db.MediaEntity?) {
+    val ctx = LocalContext.current
+    val c = ctx.container
+    val scope = rememberCoroutineScope()
+    var addToPlaylist by remember { mutableStateOf(false) }
+    if (addToPlaylist) current?.let { m -> AddToPlaylistDialog(listOf(m.id)) { addToPlaylist = false } }
+    val platform = remember(s.embedUri) { s.embedUri?.let { com.diviora.music.core.catalog.PlatformLinks.embedFor(it)?.platform } ?: "app" }
+    Text(embedNote(s.embedUri ?: ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = c.player::previous, enabled = s.hasPrevious) { Icon(Icons.Filled.SkipPrevious, "Previous", Modifier.size(36.dp)) }
+        androidx.compose.material3.FilledTonalButton(onClick = { s.embedUri?.let { com.diviora.music.ui.openInPlatformApp(ctx, it) } }) {
+            Icon(Icons.Filled.OpenInNew, null); Text(" Open in $platform")
+        }
+        IconButton(onClick = c.player::next, enabled = s.hasNext) { Icon(Icons.Filled.SkipNext, "Next", Modifier.size(36.dp)) }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { current?.let { m -> scope.launch { c.library.setFavorite(m.id, !m.favorite) } } }) {
+            Icon(if (current?.favorite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favourite",
+                tint = if (current?.favorite == true) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        IconButton(onClick = { addToPlaylist = true }) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist") }
+        IconButton(onClick = { s.mediaId?.toLongOrNull()?.let { UiEvents.scheduleItems(listOf(it)) } }) { Icon(Icons.Filled.Alarm, "Schedule this") }
+    }
 }
 
 /** Under a video: the rest of the queue fills the remaining space. */

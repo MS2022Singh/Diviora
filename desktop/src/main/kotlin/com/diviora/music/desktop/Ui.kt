@@ -198,6 +198,18 @@ private fun HomeView(s: AppServices, onEdit: (DRoutine) -> Unit) {
         Text("DIVIORA Music", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("${data.media.count { it.available }} items · ${data.routines.size} routines", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
+        // One player block for everything: video shows the picture, audio and streams show artwork in the same place.
+        ps.current?.takeIf { it.kind != MediaKind.VIDEO }?.let { cur ->
+            Box(Modifier.fillMaxWidth().height(360.dp).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(Violet, Rose))),
+                contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(if (cur.kind == MediaKind.STREAM) Icons.Filled.Radio else Icons.Filled.MusicNote, null, tint = Color.White, modifier = Modifier.size(96.dp))
+                    Text(cur.title, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                    (cur.artist ?: cur.album)?.let { Text(it, color = Color.White.copy(alpha = 0.85f)) }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         if (ps.current?.kind == MediaKind.VIDEO) {
             if (!s.pip) VideoView(s, Modifier.fillMaxWidth().height(360.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
