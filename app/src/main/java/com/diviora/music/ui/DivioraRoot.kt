@@ -133,7 +133,8 @@ fun DivioraRoot(inPip: Boolean, openRoute: String?, onRouteConsumed: () -> Unit)
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (showChrome) Column {
-                MiniPlayer(player, onOpen = { nav.navigate("player") }, onToggle = c.player::togglePlay, onNext = c.player::next, onClose = c.player::close)
+                MiniPlayer(player, onOpen = { nav.navigate("player") },
+                    onToggle = { if (player.isEmbed) nav.navigate("player") else c.player.togglePlay() }, onNext = c.player::next, onClose = c.player::close)
                 NavigationBar {
                     tabs.forEach { t ->
                         NavigationBarItem(
