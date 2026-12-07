@@ -46,63 +46,55 @@ import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.Abs
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
 
 /**
- * Plays YouTube, Spotify and SoundCloud links inside DIVIORA through each platform's official embedded player.
- * Platform terms require these to play on screen (no background or locked-screen playback, no ad removal).
+ * Old entry point (notifications, links): YouTube/Spotify/SoundCloud now play inside Now playing, in the same player
+ * block as everything else. This just starts the item and hands over.
  */
 @Composable
 fun EmbedPlayerScreen(nav: NavHostController, mediaId: Long) {
-    val ctx = LocalContext.current
-    val c = ctx.container
-    val media by remember(mediaId) { c.db.media().observe(mediaId) }.collectAsStateWithLifecycle(null)
-    val m = media ?: return
-    val embed = remember(m.uri) { PlatformLinks.embedFor(m.uri) }
-    val inPip = com.diviora.music.ui.LocalInPip.current
-    val activity = androidx.activity.compose.LocalActivity.current as? com.diviora.music.MainActivity
-    androidx.compose.runtime.LaunchedEffect(m.id) { c.library.refreshEmbedTitle(m) }
-    androidx.compose.runtime.DisposableEffect(embed?.isVideo) {
-        com.diviora.music.ui.PipState.embedActive.value = embed?.isVideo == true
-        onDispose { com.diviora.music.ui.PipState.embedActive.value = false }
-    }
-    Column(Modifier.fillMaxSize().padding(horizontal = if (inPip) 0.dp else 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (!inPip) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.Filled.KeyboardArrowDown, "Close") }
-            Text(embed?.platform ?: "Player", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-            if (embed?.isVideo == true) IconButton(onClick = { if (activity?.enterPip() != true) activity?.explainPipUnavailable() }) {
-                Icon(Icons.Filled.PictureInPictureAlt, "Picture-in-picture")
-            }
-            IconButton(onClick = { openInPlatformApp(ctx, m.uri) }) { Icon(Icons.Filled.OpenInNew, "Open in app") }
-        }
-        if (embed == null) { Text("This link can't be embedded."); return@Column }
-        if (embed.platform == "YouTube") YouTubeEmbed(embed.id) else WebEmbed(embed.embedUrl, tall = embed.kind != "track")
-        if (inPip) return@Column
-        Text(m.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp), textAlign = TextAlign.Center)
-        m.artist?.takeIf { it != embed.platform }?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        Text(
-            when (embed.platform) {
-                "YouTube" -> "Playing with YouTube's official player. YouTube allows on-screen playback only, so it stops when you leave this screen or lock the phone."
-                "Spotify" -> "Spotify's official player plays 30-second previews unless you're signed in to Spotify inside it. For full tracks tap ↗ to open the Spotify app."
-                else -> "Playing with ${embed.platform}'s official player (on screen only)."
-            },
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-            modifier = Modifier.padding(vertical = 8.dp),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = { UiEvents.scheduleItems(listOf(m.id)) }) { Icon(Icons.Filled.Alarm, null); Text(" Schedule") }
-            FilledTonalButton(onClick = { openInPlatformApp(ctx, m.uri) }) { Icon(Icons.Filled.OpenInNew, null); Text(" Open in ${embed.platform}") }
-        }
+    val c = LocalContext.current.container
+    androidx.compose.runtime.LaunchedEffect(mediaId) {
+        c.db.media().get(mediaId)?.let { c.player.playItems(listOf(it)) }
+        nav.popBackStack()
     }
 }
 
+/**
+ * The platform's official player, shown in the shared player block. Platform terms require on-screen playback
+ * (no background or locked-screen play, no ad removal). [onEnded] lets the list continue after a YouTube video.
+ */
 @Composable
-private fun YouTubeEmbed(videoId: String) {
+fun PlatformEmbed(uri: String, onEnded: () -> Unit, modifier: Modifier = Modifier) {
+    val embed = remember(uri) { PlatformLinks.embedFor(uri) }
+    if (embed == null) { Text("This link can't be embedded.", modifier); return }
+    androidx.compose.runtime.key(uri) {
+        if (embed.platform == "YouTube") YouTubeEmbed(embed.id, onEnded, modifier)
+        else WebEmbed(embed.embedUrl, tall = embed.kind != "track", modifier)
+    }
+}
+
+/** On-screen note under an embedded player. */
+fun embedNote(uri: String): String = when (PlatformLinks.embedFor(uri)?.platform) {
+    "YouTube" -> "YouTube's official player: plays only while it is on screen (or in picture-in-picture)."
+    "Spotify" -> "Spotify's official player: 30-second previews unless you're signed in inside it. Full tracks: ↗ Open in Spotify."
+    null -> ""
+    else -> "Official ${PlatformLinks.embedFor(uri)?.platform} player (on screen only)."
+}
+
+@Composable
+private fun YouTubeEmbed(videoId: String, onEnded: () -> Unit, modifier: Modifier) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val ended = androidx.compose.runtime.rememberUpdatedState(onEnded)
     AndroidView(
-        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black),
+        modifier = modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black),
         factory = { ctx ->
             YouTubePlayerView(ctx).apply {
                 lifecycle.addObserver(this)
                 addYouTubePlayerListener(object : AbstractYouTubePlayerListener() {
                     override fun onReady(youTubePlayer: YouTubePlayer) { youTubePlayer.loadVideo(videoId, 0f) }
+                    override fun onStateChange(youTubePlayer: YouTubePlayer,
+                        state: com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants.PlayerState) {
+                        if (state == com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants.PlayerState.ENDED) ended.value()
+                    }
                 })
             }
         },
@@ -112,9 +104,9 @@ private fun YouTubeEmbed(videoId: String) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun WebEmbed(url: String, tall: Boolean) {
+private fun WebEmbed(url: String, tall: Boolean, modifier: Modifier) {
     AndroidView(
-        modifier = Modifier.fillMaxWidth().height(if (tall) 420.dp else 180.dp),
+        modifier = modifier.fillMaxWidth().height(if (tall) 420.dp else 180.dp),
         factory = { ctx ->
             WebView(ctx).apply {
                 settings.javaScriptEnabled = true

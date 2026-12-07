@@ -43,7 +43,14 @@ data class PlayerUiState(
     val sleepTimerEndsAtMs: Long? = null,
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
-)
+    /** Set when the current item is a YouTube/Spotify/SoundCloud link shown in its official player in the same block. */
+    val embedUri: String? = null,
+    /** Position in the list the user started (all types), and whether there is something before/after. */
+    val hasPrevious: Boolean = false,
+    val hasNext: Boolean = false,
+) {
+    val isEmbed: Boolean get() = embedUri != null
+}
 
 /** UI-side connection to [PlaybackService] through a Media3 MediaController. */
 class PlayerConnection(private val context: Context, private val scope: CoroutineScope) {
@@ -83,23 +90,77 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
         playNow(items, startIndex)
     }
 
+    /**
+     * One player for every kind of item. The list the user started is kept as the "context": consecutive local/online
+     * audio/video items play as one run in ExoPlayer; a YouTube/Spotify/SoundCloud item is shown in its official player in
+     * the same Now Playing block. Next/Previous walk the whole context in order, whatever the type.
+     */
+    private var contextItems: List<MediaEntity> = emptyList()
+    private var embedIndex: Int = -1
+
     private fun playNow(items: List<MediaEntity>, startIndex: Int) {
-        val target = items[startIndex.coerceIn(0, items.lastIndex)]
+        val start = startIndex.coerceIn(0, items.lastIndex)
+        contextItems = items
+        val target = items[start]
         if (target.source == MediaSource.EMBED) {
-            // YouTube/Spotify/SoundCloud play in their official on-screen player, not in ExoPlayer.
             controller?.pause()
-            com.diviora.music.ui.UiEvents.open("embed/${target.id}")
+            embedIndex = start
+            publishEmbed(target)
+            com.diviora.music.ui.UiEvents.open("player")
             return
         }
-        val queue = items.filter { it.source != MediaSource.EMBED }
+        embedIndex = -1
+        // The run of playable items around the start, up to the nearest embed on each side.
+        var from = start; while (from > 0 && items[from - 1].source != MediaSource.EMBED) from--
+        var to = start; while (to < items.lastIndex && items[to + 1].source != MediaSource.EMBED) to++
+        val run = items.subList(from, to + 1)
         withController { c ->
-            c.setMediaItems(queue.map { it.toMediaItem() }, queue.indexOf(target).coerceAtLeast(0), 0L)
+            c.setMediaItems(run.map { it.toMediaItem() }, start - from, 0L)
             c.prepare(); c.play()
         }
     }
 
+    private fun publishEmbed(m: MediaEntity) {
+        val i = embedIndex
+        _state.update {
+            it.copy(
+                mediaId = m.id.toString(), title = m.title, artist = m.artist, artworkUri = m.artworkUri,
+                isPlaying = false, isBuffering = false, positionMs = 0, durationMs = 0, error = null,
+                isVideo = m.kind == com.diviora.music.core.model.MediaKind.VIDEO, embedUri = m.uri,
+                queue = contextItems.mapIndexed { n, e -> QueueEntry(n, e.id.toString(), e.title, e.artist) }, currentIndex = i,
+                hasPrevious = i > 0, hasNext = i < contextItems.lastIndex,
+            )
+        }
+    }
+
+    /** Index in the context of the item ExoPlayer is playing now. */
+    private fun nativeContextIndex(c: MediaController): Int =
+        contextItems.indexOfFirst { it.id.toString() == c.currentMediaItem?.mediaId }
+
+    private fun step(delta: Int) {
+        if (embedIndex >= 0) {
+            val n = embedIndex + delta
+            if (n in contextItems.indices) playNow(contextItems, n)
+            return
+        }
+        withController { c ->
+            val canInPlayer = if (delta > 0) c.hasNextMediaItem() else c.hasPreviousMediaItem()
+            val ci = nativeContextIndex(c)
+            when {
+                delta < 0 && c.currentPosition > 3000 -> c.seekTo(0)
+                canInPlayer -> if (delta > 0) c.seekToNextMediaItem() else c.seekToPreviousMediaItem()
+                ci >= 0 && (ci + delta) in contextItems.indices -> playNow(contextItems, ci + delta)
+                delta < 0 -> c.seekTo(0)
+            }
+        }
+    }
+
     /** Stops playback and clears the queue (the mini player's close button). */
-    fun close() = withController { c -> c.stop(); c.clearMediaItems(); setSleepTimer(null) }
+    fun close() {
+        embedIndex = -1; contextItems = emptyList()
+        _state.update { PlayerUiState(connected = it.connected) }
+        withController { c -> c.stop(); c.clearMediaItems(); setSleepTimer(null) }
+    }
     fun seekBy(deltaMs: Long) = withController { c -> c.seekTo((c.currentPosition + deltaMs).coerceAtLeast(0)) }
 
     fun addToQueue(items: List<MediaEntity>, next: Boolean = false) = withController { c ->
@@ -109,11 +170,19 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
         if (next) c.addMediaItems(c.currentMediaItemIndex + 1, mapped) else c.addMediaItems(mapped)
     }
 
-    fun togglePlay() = withController { c -> if (c.isPlaying) c.pause() else { if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() } }
-    fun next() = withController { it.seekToNext() }
-    fun previous() = withController { it.seekToPrevious() }
+    /** For an embedded player the platform's own controls play/pause; this toggles DIVIORA's own player only. */
+    fun togglePlay() {
+        if (embedIndex >= 0) return
+        withController { c -> if (c.isPlaying) c.pause() else { if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() } }
+    }
+    fun next() = step(+1)
+    fun previous() = step(-1)
     fun seekTo(ms: Long) = withController { it.seekTo(ms) }
-    fun jumpTo(index: Int) = withController { it.seekTo(index, 0); it.play() }
+    /** Jump to an entry of the Up next list (context indices when an embed is showing, player indices otherwise). */
+    fun jumpTo(index: Int) {
+        if (embedIndex >= 0) { if (index in contextItems.indices) playNow(contextItems, index); return }
+        withController { it.seekTo(index, 0); it.play() }
+    }
     fun removeAt(index: Int) = withController { it.removeMediaItem(index) }
     fun moveItem(from: Int, to: Int) = withController { it.moveMediaItem(from, to) }
     fun toggleShuffle() = withController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
@@ -140,11 +209,24 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
     }
 
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = refresh()
+        override fun onEvents(player: Player, events: Player.Events) {
+            // End of a run of DIVIORA-played items: continue with the next item of the list (e.g. a YouTube link).
+            if (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) && player.playbackState == Player.STATE_ENDED && embedIndex < 0) {
+                val c = controller
+                if (c != null && !c.hasNextMediaItem() && c.repeatMode == Player.REPEAT_MODE_OFF) {
+                    val ci = nativeContextIndex(c)
+                    if (ci >= 0 && ci < contextItems.lastIndex) { playNow(contextItems, ci + 1); return }
+                }
+            }
+            // Something (e.g. a Bluetooth play button) resumed DIVIORA's player while an embed was showing.
+            if (embedIndex >= 0 && player.isPlaying) embedIndex = -1
+            refresh()
+        }
     }
 
     private fun refresh() {
         val c = controller ?: return
+        if (embedIndex >= 0) { _state.update { it.copy(connected = true) }; return }
         val item: MediaItem? = c.currentMediaItem
         val queue = (0 until c.mediaItemCount).map { i ->
             val m = c.getMediaItemAt(i)
@@ -169,6 +251,9 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
                 currentIndex = c.currentMediaItemIndex,
                 error = c.playerError?.let { e -> friendlyError(e) },
                 videoWidth = c.videoSize.width, videoHeight = c.videoSize.height,
+                embedUri = null,
+                hasPrevious = c.hasPreviousMediaItem() || nativeContextIndex(c) > 0,
+                hasNext = c.hasNextMediaItem() || nativeContextIndex(c).let { i -> i >= 0 && i < contextItems.lastIndex },
             )
         }
         if (c.isPlaying && ticker?.isActive != true) {
